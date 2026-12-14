@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare,
   Send,
@@ -11,9 +11,9 @@ import {
   Paintbrush,
   ShoppingBag,
   X,
+  RotateCcw,
 } from 'lucide-react';
 import { STORE_PRESETS, formatMoney } from '../theme/themes';
-import { STORE_PRODUCTS } from '../data/mockData';
 
 const AVATARS = [
   { id: 'saint', label: 'FS', bg: '#10B981', glyph: '✦' },
@@ -22,41 +22,48 @@ const AVATARS = [
   { id: 'ghost', label: 'BOT', bg: '#EC4899', glyph: '◈' },
 ];
 
-export default function ChatAssistantPage({ theme, storePresetId, regionCode, orders, onShowToast }) {
+export default function ChatAssistantPage({
+  theme,
+  storePresetId,
+  regionCode,
+  orders,
+  products = [],
+  config,
+  onUpdateConfig,
+  onShowToast,
+}) {
   const preset = STORE_PRESETS[storePresetId] || STORE_PRESETS['fallen-saints'];
 
-  const [enabled, setEnabled] = useState(true);
   const [configTab, setConfigTab] = useState('Look');
-  const [botName, setBotName] = useState('Saint');
-  const [tone, setTone] = useState('Friendly');
-  const [avatarId, setAvatarId] = useState('saint');
-  const [buttonStyle, setButtonStyle] = useState('Bubble + label');
-  const [position, setPosition] = useState('Right');
-  const [greeting, setGreeting] = useState(
-    "Hi, I'm Saint! Ask me about sizes, delivery or your order."
-  );
-  const [suggested, setSuggested] = useState([
-    "Where's my order?",
-    'Size guide',
-    'Return policy',
-    'Is the Halo Cap in stock?',
-  ]);
   const [newChip, setNewChip] = useState('');
-  const [knowledge, setKnowledge] = useState({
-    catalog: true,
-    orders: true,
-    sizing: true,
-    returns: true,
-  });
-
-  // Preview storefront state
   const [previewMode, setPreviewMode] = useState('Customer');
   const [chatOpen, setChatOpen] = useState(true);
   const [chatInput, setChatInput] = useState('');
-  const [messages, setMessages] = useState([
-    { from: 'bot', text: "Hi, I'm Saint! Ask me about sizes, delivery or your order." },
-  ]);
+  const [messages, setMessages] = useState([{ from: 'bot', text: config.greeting }]);
   const [copiedEmbed, setCopiedEmbed] = useState(false);
+
+  const {
+    enabled,
+    botName,
+    tone,
+    avatarId,
+    buttonStyle,
+    position,
+    greeting,
+    suggested,
+    knowledge,
+  } = config;
+
+  const setField = (patch) => onUpdateConfig((prev) => ({ ...prev, ...patch }));
+
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].from === 'bot') {
+        return [{ from: 'bot', text: greeting }];
+      }
+      return prev;
+    });
+  }, [greeting]);
 
   const selectedAvatar = AVATARS.find((a) => a.id === avatarId) || AVATARS[0];
 
@@ -69,21 +76,58 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
         ? 'Here are the details: '
         : 'Happy to help! ';
 
-    if (q.includes('order')) {
-      const latest = orders[0];
-      return `${prefix}Order ${latest.id} (${latest.items[0]}) is currently "${latest.status}" heading to ${latest.city}.`;
+    // Order status lookup
+    const idMatch = q.match(/fs-\d+/i);
+    if (q.includes('order') || q.includes('track') || idMatch) {
+      if (previewMode === 'Guest') {
+        return `${prefix}You're currently browsing as a Guest. Please switch to Customer mode (or sign in) to inspect live order tracking.`;
+      }
+      if (!knowledge.orders) {
+        return `${prefix}Order lookup is currently disabled in my Knowledge settings — please enable "Order Status Lookup" to check orders.`;
+      }
+      const matched = idMatch
+        ? orders.find((o) => o.id.toLowerCase() === idMatch[0].toLowerCase())
+        : orders[0];
+      if (!matched) {
+        return `${prefix}I couldn't find an order matching ${idMatch[0].toUpperCase()}. Double-check the order ID and try again.`;
+      }
+      return `${prefix}Order ${matched.id} (${matched.items[0]}) is currently "${matched.status}" heading to ${matched.city}${
+        matched.tracking ? ` via ${matched.courier} (${matched.tracking})` : ''
+      }.`;
     }
-    if (q.includes('halo') || q.includes('stock') || q.includes('cap')) {
-      const halo = STORE_PRODUCTS.find((p) => p.name.toLowerCase().includes('halo'));
-      return `${prefix}Yes! ${halo.name} is in stock (${halo.stock} left) at ${formatMoney(halo.price, regionCode)}.`;
+
+    // Product catalog match
+    const matchedProd = products.find((p) => {
+      const tokens = p.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+      return tokens.some((tok) => q.includes(tok));
+    });
+    if (matchedProd || q.includes('stock') || q.includes('price') || q.includes('catalog')) {
+      if (!knowledge.catalog) {
+        return `${prefix}Live catalog access is currently turned off in Knowledge settings.`;
+      }
+      const target = matchedProd || products[0];
+      if (target) {
+        return `${prefix}${target.name} (${target.category}) is ${target.status.toLowerCase()} with ${target.stock} units left at ${formatMoney(target.price, regionCode)}.`;
+      }
     }
-    if (q.includes('size')) {
-      return `${prefix}Our tees use a boxy heavyweight 260 GSM fit. Size up for an oversized streetwear drape, or stay true to size for a structured fit.`;
+
+    // Sizing guide
+    if (q.includes('size') || q.includes('fit')) {
+      if (!knowledge.sizing) {
+        return `${prefix}Size & Fit guide is currently disabled in Knowledge settings.`;
+      }
+      return `${prefix}Our ${preset.brandName} pieces run true to size with a relaxed boxy silhouette. Size up for an oversized drape.`;
     }
-    if (q.includes('return')) {
-      return `${prefix}Easy 14-day exchanges & returns on unworn items with tags attached. You can start one directly from your order link.`;
+
+    // Return policy
+    if (q.includes('return') || q.includes('exchange') || q.includes('refund')) {
+      if (!knowledge.returns) {
+        return `${prefix}Return policy details are currently disabled in Knowledge settings.`;
+      }
+      return `${prefix}We offer easy 14-day exchanges & returns on unworn items with tags attached.`;
     }
-    return `${prefix}Thanks for asking about "${question}". You can explore our latest ${preset.brandName} drop right here or use code WELCOME15 for 15% off!`;
+
+    return `${prefix}Thanks for asking about "${question}". You can explore our latest ${preset.brandName} collection or use code WELCOME15 for 15% off!`;
   };
 
   const handleSend = (text) => {
@@ -97,7 +141,8 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
     if (text === undefined) setChatInput('');
   };
 
-  const embedCode = `<script src="https://cdn.fallensaints.store/widget.js" data-bot="${botName}" data-tone="${tone.toLowerCase()}" data-pos="${position.toLowerCase()}" async></script>`;
+  const storeDomain = preset.domain || 'fallensaints.store';
+  const embedCode = `<script src="https://cdn.${storeDomain}/widget.js" data-bot="${botName}" data-tone="${tone.toLowerCase()}" data-pos="${position.toLowerCase()}" async></script>`;
 
   return (
     <div className="space-y-5">
@@ -108,7 +153,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
             Chat assistant
           </h1>
           <p className="text-xs sm:text-sm mt-1" style={{ color: theme.textMuted }}>
-            Customize your storefront assistant and test live answers from your catalog & FAQs.
+            Customize your storefront assistant and test live answers from your catalog & order data.
           </p>
         </div>
 
@@ -119,7 +164,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
           <button
             type="button"
             onClick={() => {
-              setEnabled((v) => !v);
+              setField({ enabled: !enabled });
               onShowToast(!enabled ? 'Chat widget enabled on storefront' : 'Chat widget hidden');
             }}
             className="w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer"
@@ -177,7 +222,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                 </label>
                 <input
                   value={botName}
-                  onChange={(e) => setBotName(e.target.value)}
+                  onChange={(e) => setField({ botName: e.target.value })}
                   className="w-full px-3 py-2 rounded-xl border outline-none font-medium"
                   style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }}
                 />
@@ -192,7 +237,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                   {['Friendly', 'Neutral', 'Playful'].map((t) => (
                     <button
                       key={t}
-                      onClick={() => setTone(t)}
+                      onClick={() => setField({ tone: t })}
                       className="py-2 rounded-xl border font-semibold cursor-pointer transition-colors"
                       style={{
                         backgroundColor: tone === t ? theme.accentSoft : theme.surfaceMuted,
@@ -215,7 +260,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                   {AVATARS.map((a) => (
                     <button
                       key={a.id}
-                      onClick={() => setAvatarId(a.id)}
+                      onClick={() => setField({ avatarId: a.id })}
                       className="p-2 rounded-xl border flex flex-col items-center gap-1 cursor-pointer"
                       style={{
                         backgroundColor: avatarId === a.id ? theme.accentSoft : theme.surfaceMuted,
@@ -242,7 +287,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                   </label>
                   <select
                     value={buttonStyle}
-                    onChange={(e) => setButtonStyle(e.target.value)}
+                    onChange={(e) => setField({ buttonStyle: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border outline-none cursor-pointer"
                     style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }}
                   >
@@ -260,7 +305,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                     {['Left', 'Right'].map((pos) => (
                       <button
                         key={pos}
-                        onClick={() => setPosition(pos)}
+                        onClick={() => setField({ position: pos })}
                         className="py-2 rounded-xl border font-semibold cursor-pointer"
                         style={{
                           backgroundColor: position === pos ? theme.accentSoft : theme.surfaceMuted,
@@ -284,8 +329,9 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                   rows={2}
                   value={greeting}
                   onChange={(e) => {
-                    setGreeting(e.target.value);
-                    setMessages((prev) => [{ from: 'bot', text: e.target.value }, ...prev.slice(1)]);
+                    const nextVal = e.target.value;
+                    setField({ greeting: nextVal });
+                    setMessages((prev) => [{ from: 'bot', text: nextVal }, ...prev.slice(1)]);
                   }}
                   className="w-full px-3 py-2 rounded-xl border outline-none resize-none"
                   style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }}
@@ -306,7 +352,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                     >
                       {chip}
                       <button
-                        onClick={() => setSuggested((prev) => prev.filter((_, idx) => idx !== i))}
+                        onClick={() => setField({ suggested: suggested.filter((_, idx) => idx !== i) })}
                         className="opacity-60 hover:opacity-100 cursor-pointer"
                       >
                         <X className="w-3 h-3" />
@@ -326,7 +372,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                     type="button"
                     onClick={() => {
                       if (!newChip.trim()) return;
-                      setSuggested((prev) => [...prev, newChip.trim()]);
+                      setField({ suggested: [...suggested, newChip.trim()] });
                       setNewChip('');
                     }}
                     className="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
@@ -342,9 +388,9 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
           {configTab === 'Knowledge' && (
             <div className="space-y-2.5 text-xs">
               {[
-                { key: 'catalog', title: 'Live Product Catalog', desc: `${STORE_PRODUCTS.length} synced products & stock counts` },
+                { key: 'catalog', title: 'Live Product Catalog', desc: `${products.length} synced products & stock counts` },
                 { key: 'orders', title: 'Order Status Lookup', desc: `${orders.length} active orders indexed` },
-                { key: 'sizing', title: 'Size & Fit Guide', desc: 'Boxy 260 GSM streetwear measurements' },
+                { key: 'sizing', title: 'Size & Fit Guide', desc: `${preset.brandName} sizing measurements` },
                 { key: 'returns', title: 'Return & Exchange Policy', desc: '14-day exchange rules & pickup FAQ' },
               ].map((item) => (
                 <label
@@ -359,7 +405,11 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                   <input
                     type="checkbox"
                     checked={knowledge[item.key]}
-                    onChange={() => setKnowledge((k) => ({ ...k, [item.key]: !k[item.key] }))}
+                    onChange={() =>
+                      setField({
+                        knowledge: { ...knowledge, [item.key]: !knowledge[item.key] },
+                      })
+                    }
                     className="w-4 h-4 accent-emerald-500 cursor-pointer"
                   />
                 </label>
@@ -371,11 +421,11 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
             <div className="space-y-3 text-xs" style={{ color: theme.textSecondary }}>
               <div className="p-3.5 rounded-2xl border" style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border }}>
                 <div className="font-bold mb-1" style={{ color: theme.text }}>Order verification</div>
-                Order status lookups require matching order ID in Customer mode; Guests only see catalog & policy answers.
+                Order status lookups require Customer mode; Guests only see catalog & policy answers. Toggle Customer / Guest in the preview to test!
               </div>
               <div className="p-3.5 rounded-2xl border" style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border }}>
                 <div className="font-bold mb-1" style={{ color: theme.text }}>Zero PII retention</div>
-                Prototype chat transcripts remain strictly in your current browser session.
+                Widget preferences persist locally in your browser while chat transcripts remain strictly in your current session.
               </div>
             </div>
           )}
@@ -424,7 +474,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                 Try it
               </span>
               <span className="text-[11px] font-mono px-2 py-0.5 rounded-md border" style={{ borderColor: theme.border, color: theme.textMuted }}>
-                fallensaints.store
+                {storeDomain}
               </span>
             </div>
 
@@ -480,7 +530,7 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
 
               {/* Mini Product Cards */}
               <div className="grid grid-cols-3 gap-3 mt-1">
-                {STORE_PRODUCTS.slice(0, 3).map((prod) => (
+                {products.slice(0, 3).map((prod) => (
                   <div
                     key={prod.id}
                     className="rounded-2xl border border-white/10 bg-zinc-900/90 p-3 flex flex-col justify-between"
@@ -523,12 +573,21 @@ export default function ChatAssistantPage({ theme, storePresetId, regionCode, or
                           <div className="text-[10px] text-emerald-400">Online · {tone}</div>
                         </div>
                       </div>
-                      <button
-                        onClick={() => setChatOpen(false)}
-                        className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => setMessages([{ from: 'bot', text: greeting }])}
+                          title="Clear chat"
+                          className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => setChatOpen(false)}
+                          className="p-1 rounded-lg hover:bg-white/10 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Messages */}

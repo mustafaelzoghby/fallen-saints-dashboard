@@ -60,6 +60,7 @@ export default function ShellLayout({
   onResetDemo,
   notifications,
   onClearNotifications,
+  onClickNotification,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -452,19 +453,24 @@ export default function ShellLayout({
                   ) : (
                     <div className="space-y-2 max-h-64 overflow-y-auto">
                       {notifications.map((n) => (
-                        <div
+                        <button
                           key={n.id}
-                          className="p-2.5 rounded-xl border text-xs"
+                          onClick={() => {
+                            onClickNotification?.(n);
+                            setNotifOpen(false);
+                          }}
+                          className="w-full text-left p-2.5 rounded-xl border text-xs transition-colors hover:opacity-85 cursor-pointer"
                           style={{
                             backgroundColor: theme.surfaceMuted,
                             borderColor: theme.border,
                           }}
                         >
                           <div className="font-semibold">{n.title}</div>
-                          <div className="text-[11px] mt-0.5" style={{ color: theme.textMuted }}>
-                            {n.time}
+                          <div className="text-[11px] mt-0.5 flex items-center justify-between" style={{ color: theme.textMuted }}>
+                            <span>{n.time}</span>
+                            {n.page && <span style={{ color: theme.accent }}>View →</span>}
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   )}

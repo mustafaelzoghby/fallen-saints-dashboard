@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Truck,
   PackageCheck,
@@ -16,8 +16,10 @@ export default function ShippingPage({
   theme,
   storePresetId,
   shipments,
+  focusRequest,
   onDispatchShipment,
   onMarkDelivered,
+  onResolveReturn,
   onShowToast,
 }) {
   const [tab, setTab] = useState('To ship');
@@ -29,6 +31,14 @@ export default function ShippingPage({
   const [selectedCourier, setSelectedCourier] = useState('Blue Dart');
 
   const preset = STORE_PRESETS[storePresetId] || STORE_PRESETS['fallen-saints'];
+
+  useEffect(() => {
+    if (focusRequest?.query) {
+      if (focusRequest.tab) setTab(focusRequest.tab);
+      setQuery(focusRequest.query);
+      setCourierFilter('Any');
+    }
+  }, [focusRequest]);
 
   const counts = useMemo(
     () => ({
@@ -79,7 +89,7 @@ export default function ShippingPage({
               Shipping & delivery
             </h1>
             <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl">
-              Monitor dispatch queues, courier handoffs, and transit timelines. Courier tracking is simulated in this demo.
+              Monitor dispatch queues, courier handoffs, and transit timelines. Dispatches and deliveries sync live with orders.
             </p>
           </div>
 
@@ -162,7 +172,7 @@ export default function ShippingPage({
         {[
           { key: 'To ship', label: 'To ship', count: counts['To ship'], sub: 'Ready for label', icon: Clock, color: '#F59E0B' },
           { key: 'In transit', label: 'In transit', count: counts['In transit'], sub: 'With couriers', icon: Truck, color: '#38BDF8' },
-          { key: 'Delivered', label: 'Delivered', count: counts.Delivered, sub: 'In sample period', icon: PackageCheck, color: '#10B981' },
+          { key: 'Delivered', label: 'Delivered', count: counts.Delivered, sub: 'Completed handoffs', icon: PackageCheck, color: '#10B981' },
           { key: 'Returns', label: 'Open returns', count: counts.Returns, sub: 'Need a next step', icon: RotateCcw, color: '#F43F5E' },
         ].map((card) => {
           const Icon = card.icon;
@@ -233,6 +243,15 @@ export default function ShippingPage({
                 className="bg-transparent outline-none w-full"
                 style={{ color: theme.text }}
               />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  className="opacity-60 hover:opacity-100 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <select
@@ -349,7 +368,7 @@ export default function ShippingPage({
                         </button>
                       </>
                     )}
-                    {(s.tab === 'Delivered' || s.tab === 'Returns') && (
+                    {s.tab === 'Delivered' && (
                       <button
                         onClick={() => setTrackingModal(s)}
                         className="px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer"
@@ -357,6 +376,31 @@ export default function ShippingPage({
                       >
                         Timeline
                       </button>
+                    )}
+                    {s.tab === 'Returns' && (
+                      <>
+                        <button
+                          onClick={() => setTrackingModal(s)}
+                          className="px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer"
+                          style={{ borderColor: theme.border, color: theme.textSecondary }}
+                        >
+                          Timeline
+                        </button>
+                        <button
+                          onClick={() => onResolveReturn?.(s.id, 'exchange')}
+                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer text-white"
+                          style={{ backgroundColor: '#0EA5E9' }}
+                        >
+                          Exchange
+                        </button>
+                        <button
+                          onClick={() => onResolveReturn?.(s.id, 'refund')}
+                          className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer text-white"
+                          style={{ backgroundColor: '#8B5CF6' }}
+                        >
+                          Refund
+                        </button>
+                      </>
                     )}
                   </td>
                 </tr>
@@ -366,7 +410,7 @@ export default function ShippingPage({
 
           {filtered.length === 0 && (
             <div className="py-10 text-center text-xs" style={{ color: theme.textMuted }}>
-              No shipments in this queue.
+              No shipments match your filter in this queue.
             </div>
           )}
         </div>
@@ -441,8 +485,8 @@ export default function ShippingPage({
 
             <div className="space-y-3 pl-2">
               {[
-                { label: 'Order packed at Fallen Saints Studio', time: 'Nov 1, 08:30 AM', done: true },
-                { label: `Handed to ${trackingModal.courier}`, time: 'Nov 1, 02:15 PM', done: true },
+                { label: `Order packed at ${preset.brandName} Studio`, time: 'Nov 1, 08:30 AM', done: true },
+                { label: `Handed to ${trackingModal.courier}`, time: 'Nov 1, 02:15 PM', done: trackingModal.courier !== 'Not assigned' },
                 { label: `Arrived at ${trackingModal.city} hub`, time: 'Nov 2, 06:40 AM', done: trackingModal.tab !== 'To ship' },
                 { label: 'Delivered to customer', time: trackingModal.tab === 'Delivered' ? 'Delivered' : `ETA ${trackingModal.expected}`, done: trackingModal.tab === 'Delivered' },
               ].map((step, i) => (

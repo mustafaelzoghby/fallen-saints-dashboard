@@ -93,6 +93,34 @@ export const STORE_PRODUCTS = [
   { id: 'PRD-6', name: 'Distressed Varsity Jacket', category: 'Outerwear', price: 5499, stock: 7, sold: 54, status: 'Low stock', color: '#312E81' },
 ];
 
+export const PRESET_PRODUCTS = {
+  'fallen-saints': STORE_PRODUCTS,
+  'full-apparel': [
+    { id: 'CC-1', name: 'Panel 04 Graphic Tee', category: 'Graphic Tees', price: 2299, stock: 54, sold: 173, status: 'In stock', color: '#312E81' },
+    { id: 'CC-2', name: 'Ink Splash Boxy Sweatshirt', category: 'Fleece', price: 3699, stock: 14, sold: 118, status: 'Low stock', color: '#1E1B4B' },
+    { id: 'CC-3', name: 'Halftone Denim Overshirt', category: 'Outerwear', price: 4499, stock: 31, sold: 84, status: 'In stock', color: '#3730A3' },
+    { id: 'CC-4', name: 'Canvas Issue Tote', category: 'Accessories', price: 1199, stock: 88, sold: 245, status: 'In stock', color: '#4338CA' },
+  ],
+  footwear: [
+    { id: 'SL-1', name: 'Apex Trail Runner v2', category: 'Trail Runners', price: 6899, stock: 24, sold: 132, status: 'In stock', color: '#78350F' },
+    { id: 'SL-2', name: 'Carbon Knit Low-Top', category: 'Lifestyle', price: 5499, stock: 9, sold: 194, status: 'Low stock', color: '#92400E' },
+    { id: 'SL-3', name: 'Monolith Court Sneaker', category: 'Court', price: 4999, stock: 41, sold: 165, status: 'In stock', color: '#451A03' },
+    { id: 'SL-4', name: 'Compression Crew Socks', category: 'Accessories', price: 799, stock: 120, sold: 340, status: 'In stock', color: '#B45309' },
+  ],
+  beauty: [
+    { id: 'VD-1', name: 'Rosehip Barrier Serum', category: 'Skincare', price: 2499, stock: 38, sold: 260, status: 'In stock', color: '#831843' },
+    { id: 'VD-2', name: 'Dew Glass Cloud Cream', category: 'Moisturizers', price: 1999, stock: 12, sold: 215, status: 'Low stock', color: '#9D174D' },
+    { id: 'VD-3', name: 'Silk Peptide Lip Glaze', category: 'Lip Care', price: 1099, stock: 74, sold: 410, status: 'In stock', color: '#BE185D' },
+    { id: 'VD-4', name: 'Botanical Night Mist', category: 'Tonics', price: 1599, stock: 29, sold: 142, status: 'In stock', color: '#500724' },
+  ],
+  home: [
+    { id: 'KH-1', name: 'Matte Ceramic Pour-Over', category: 'Coffee Rituals', price: 2899, stock: 33, sold: 158, status: 'In stock', color: '#0C4A6E' },
+    { id: 'KH-2', name: 'Warm Halo Table Lamp', category: 'Lighting', price: 4599, stock: 8, sold: 94, status: 'Low stock', color: '#075985' },
+    { id: 'KH-3', name: 'Linen Table Runner', category: 'Textiles', price: 1799, stock: 45, sold: 112, status: 'In stock', color: '#0369A1' },
+    { id: 'KH-4', name: 'Stoneware Espresso Pair', category: 'Drinkware', price: 1499, stock: 61, sold: 204, status: 'In stock', color: '#082F49' },
+  ],
+};
+
 export const REVENUE_SPARKLINE = [
   18, 22, 16, 28, 34, 29, 41, 37, 45, 39,
   52, 48, 44, 58, 63, 55, 68, 61, 74, 69,

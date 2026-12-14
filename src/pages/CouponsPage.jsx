@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Copy, Check, Scissors, Edit3, RotateCcw, X, Sparkles } from 'lucide-react';
+import { Plus, Copy, Check, Scissors, Edit3, RotateCcw, X, Sparkles, Trash2 } from 'lucide-react';
 import { formatMoney } from '../theme/themes';
 
 const STATUS_STYLE = {
@@ -9,7 +9,6 @@ const STATUS_STYLE = {
 };
 
 function MiniQr({ seed, color }) {
-  // Deterministic 7x7 mini QR pattern
   const cells = [];
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) % 9973;
@@ -18,7 +17,7 @@ function MiniQr({ seed, color }) {
     for (let c = 0; c < 7; c++) {
       const isCorner =
         (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
-      const filled = isCorner || ((hash + r * 13 + c * 7) % 3 !== 0);
+      const filled = isCorner || (hash + r * 13 + c * 7) % 3 !== 0;
       if (filled) {
         cells.push(<rect key={`${r}-${c}`} x={c * 5} y={r * 5} width="4" height="4" rx="0.8" fill={color} />);
       }
@@ -31,12 +30,19 @@ function MiniQr({ seed, color }) {
   );
 }
 
+function getDynamicHeadline(coupon, regionCode) {
+  if (coupon.type === 'shipping') return 'FREE SHIPPING';
+  if (coupon.type === 'percent') return `${coupon.value}% OFF`;
+  return `${formatMoney(Number(coupon.value) || 200, regionCode)} OFF`;
+}
+
 export default function CouponsPage({
   theme,
   regionCode,
   coupons,
   onCreateCoupon,
   onUpdateCoupon,
+  onDeleteCoupon,
   onToggleTearCoupon,
   onShowToast,
 }) {
@@ -51,6 +57,8 @@ export default function CouponsPage({
     type: 'percent',
     value: 15,
     minOrder: 1499,
+    maxUses: 250,
+    expires: 'Dec 31, 2026',
     scope: 'All products',
     status: 'Active',
   });
@@ -100,6 +108,8 @@ export default function CouponsPage({
       type: 'percent',
       value: 20,
       minOrder: 1499,
+      maxUses: 250,
+      expires: 'Dec 31, 2026',
       scope: 'All products',
       status: 'Active',
     });
@@ -114,6 +124,8 @@ export default function CouponsPage({
       type: coupon.type,
       value: coupon.value,
       minOrder: coupon.minOrder,
+      maxUses: coupon.maxUses || 250,
+      expires: coupon.expires || 'Dec 31, 2026',
       scope: coupon.scope,
       status: coupon.status,
     });
@@ -123,12 +135,7 @@ export default function CouponsPage({
   const handleSave = (e) => {
     e.preventDefault();
     const cleanedCode = form.code.trim().toUpperCase() || 'NEWDROP';
-    const computedHeadline =
-      form.type === 'shipping'
-        ? 'FREE SHIPPING'
-        : form.type === 'percent'
-        ? `${form.value}% OFF`
-        : `${formatMoney(Number(form.value) || 200, regionCode)} OFF`;
+    const computedHeadline = getDynamicHeadline(form, regionCode);
 
     if (editingCoupon) {
       onUpdateCoupon({
@@ -144,8 +151,6 @@ export default function CouponsPage({
         code: cleanedCode,
         headline: computedHeadline,
         uses: 0,
-        maxUses: 250,
-        expires: 'Dec 31, 2026',
         torn: false,
       });
     }
@@ -201,6 +206,10 @@ export default function CouponsPage({
         {filtered.map((coupon) => {
           const badge = STATUS_STYLE[coupon.status] || STATUS_STYLE.Active;
           const isTearing = tearingId === coupon.id;
+          const displayHeadline = getDynamicHeadline(coupon, regionCode);
+          const maxUses = coupon.maxUses || 250;
+          const usagePct = Math.min(100, Math.round((coupon.uses / Math.max(1, maxUses)) * 100));
+
           return (
             <div key={coupon.id} className="relative flex items-stretch group">
               {/* Left Ticket Body */}
@@ -220,12 +229,12 @@ export default function CouponsPage({
                       {coupon.status}
                     </span>
                     <span className="text-[10px] font-mono" style={{ color: theme.textMuted }}>
-                      {coupon.uses} uses
+                      {coupon.uses} / {maxUses}
                     </span>
                   </div>
 
                   <div className="font-display text-xl font-extrabold tracking-tight">
-                    {coupon.headline}
+                    {displayHeadline}
                   </div>
                   <div className="font-mono text-xs font-bold mt-0.5 tracking-wider" style={{ color: theme.accent }}>
                     {coupon.code}
@@ -234,9 +243,22 @@ export default function CouponsPage({
                     {coupon.minOrder > 0 ? `Min ${formatMoney(coupon.minOrder, regionCode)} · ` : ''}
                     {coupon.scope}
                   </div>
+
+                  {/* Usage progress bar */}
+                  <div className="mt-2.5">
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.surfaceMuted }}>
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{ width: `${usagePct}%`, backgroundColor: badge.color }}
+                      />
+                    </div>
+                    <div className="text-[10px] mt-1" style={{ color: theme.textMuted }}>
+                      Expires: {coupon.expires || 'No expiry'}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 mt-4 pt-2.5 border-t" style={{ borderColor: theme.border }}>
+                <div className="flex items-center gap-2 mt-3 pt-2.5 border-t" style={{ borderColor: theme.border }}>
                   <button
                     onClick={() => copyCode(coupon)}
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors"
@@ -382,6 +404,22 @@ export default function CouponsPage({
 
               <div>
                 <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.textMuted }}>
+                  Status
+                </label>
+                <select
+                  value={form.status}
+                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border outline-none"
+                  style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }}
+                >
+                  <option value="Active">Active</option>
+                  <option value="Scheduled">Scheduled</option>
+                  <option value="Expired">Expired</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.textMuted }}>
                   Discount Type
                 </label>
                 <select
@@ -426,7 +464,33 @@ export default function CouponsPage({
                 />
               </div>
 
-              <div className="col-span-2">
+              <div>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.textMuted }}>
+                  Max Uses
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={form.maxUses}
+                  onChange={(e) => setForm({ ...form, maxUses: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl border font-mono outline-none"
+                  style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }}
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.textMuted }}>
+                  Expires
+                </label>
+                <input
+                  value={form.expires}
+                  onChange={(e) => setForm({ ...form, expires: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border outline-none"
+                  style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }}
+                />
+              </div>
+
+              <div>
                 <label className="block text-[11px] font-semibold mb-1" style={{ color: theme.textMuted }}>
                   Scope / Note
                 </label>
@@ -439,22 +503,40 @@ export default function CouponsPage({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
-                style={{ backgroundColor: theme.primary, color: theme.primaryText }}
-              >
-                {editingCoupon ? 'Save changes' : 'Print ticket'}
-              </button>
+            <div className="flex items-center justify-between pt-2">
+              {editingCoupon && onDeleteCoupon ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteCoupon(editingCoupon.id);
+                    setModalOpen(false);
+                  }}
+                  className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer text-rose-500 hover:bg-rose-500/10"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete
+                </button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  style={{ backgroundColor: theme.primary, color: theme.primaryText }}
+                >
+                  {editingCoupon ? 'Save changes' : 'Print ticket'}
+                </button>
+              </div>
             </div>
           </form>
         </div>

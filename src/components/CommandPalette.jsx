@@ -1,5 +1,18 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Search, ArrowRight, Palette, ShoppingBag, Ticket, Truck, LayoutGrid, CreditCard, MessageSquare, CalendarDays } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Search,
+  ArrowRight,
+  Palette,
+  ShoppingBag,
+  Ticket,
+  Truck,
+  LayoutGrid,
+  CreditCard,
+  MessageSquare,
+  CalendarDays,
+  Package,
+  Users,
+} from 'lucide-react';
 import { THEMES, formatMoney } from '../theme/themes';
 
 export default function CommandPalette({
@@ -8,39 +21,44 @@ export default function CommandPalette({
   theme,
   orders,
   coupons,
+  products = [],
   regionCode,
   onNavigate,
   onChangeTheme,
   onSelectOrder,
 }) {
   const [query, setQuery] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listRef = useRef(null);
 
   useEffect(() => {
-    if (open) setQuery('');
+    if (open) {
+      setQuery('');
+      setActiveIndex(0);
+    }
   }, [open]);
-
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        if (open) onClose();
-      }
-      if (e.key === 'Escape' && open) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase();
     const pages = [
       { kind: 'Page', label: 'Overview & Order Clock', sub: 'Home dashboard', icon: LayoutGrid, action: () => onNavigate('overview') },
+      { kind: 'Page', label: 'Products & Inventory', sub: 'Catalog, stock & pricing', icon: Package, action: () => onNavigate('products') },
+      { kind: 'Page', label: 'Orders Directory', sub: 'Search & create orders', icon: ShoppingBag, action: () => onNavigate('orders') },
+      { kind: 'Page', label: 'Customers', sub: 'Repeat buyers & spend', icon: Users, action: () => onNavigate('customers') },
       { kind: 'Page', label: 'Payments & Transactions', sub: 'Collections, failed & refunds', icon: CreditCard, action: () => onNavigate('payments') },
       { kind: 'Page', label: 'Shipping & Delivery', sub: 'Dispatch queue & moving truck', icon: Truck, action: () => onNavigate('shipping') },
       { kind: 'Page', label: 'Discounts & Coupons', sub: 'Tear-off tickets & promos', icon: Ticket, action: () => onNavigate('coupons') },
       { kind: 'Page', label: 'Chat Assistant', sub: 'Storefront widget studio', icon: MessageSquare, action: () => onNavigate('chat') },
       { kind: 'Page', label: 'Calendar', sub: 'Drops, pickups & deadlines', icon: CalendarDays, action: () => onNavigate('calendar') },
     ];
+
+    const productCmds = products.map((p) => ({
+      kind: 'Product',
+      label: p.name,
+      sub: `${p.category} · ${formatMoney(p.price, regionCode)} · ${p.stock} left`,
+      icon: Package,
+      action: () => onNavigate('products'),
+    }));
 
     const themeCmds = Object.values(THEMES).map((t) => ({
       kind: 'Theme',
@@ -50,18 +68,17 @@ export default function CommandPalette({
       action: () => onChangeTheme(t.id),
     }));
 
-    const orderCmds = orders.slice(0, 8).map((o) => ({
+    const orderCmds = orders.map((o) => ({
       kind: 'Order',
       label: `${o.id} · ${o.customer}`,
       sub: `${o.city} · ${o.status} · ${formatMoney(o.amount, regionCode)}`,
       icon: ShoppingBag,
       action: () => {
-        onNavigate('overview');
         onSelectOrder(o);
       },
     }));
 
-    const couponCmds = coupons.slice(0, 5).map((c) => ({
+    const couponCmds = coupons.map((c) => ({
       kind: 'Coupon',
       label: `${c.code} (${c.headline})`,
       sub: `${c.status} · ${c.scope}`,
@@ -69,10 +86,48 @@ export default function CommandPalette({
       action: () => onNavigate('coupons'),
     }));
 
-    const all = [...pages, ...orderCmds, ...couponCmds, ...themeCmds];
+    const all = [...pages, ...orderCmds, ...productCmds, ...couponCmds, ...themeCmds];
     if (!q) return all.slice(0, 10);
-    return all.filter((i) => i.label.toLowerCase().includes(q) || i.sub.toLowerCase().includes(q) || i.kind.toLowerCase().includes(q)).slice(0, 12);
-  }, [query, orders, coupons, regionCode, onNavigate, onChangeTheme, onSelectOrder]);
+    return all
+      .filter(
+        (i) =>
+          i.label.toLowerCase().includes(q) ||
+          i.sub.toLowerCase().includes(q) ||
+          i.kind.toLowerCase().includes(q)
+      )
+      .slice(0, 14);
+  }, [query, orders, coupons, products, regionCode, onNavigate, onChangeTheme, onSelectOrder]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveIndex((prev) => (items.length ? (prev + 1) % items.length : 0));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIndex((prev) => (items.length ? (prev - 1 + items.length) % items.length : 0));
+      } else if (e.key === 'Enter' && items[activeIndex]) {
+        e.preventDefault();
+        items[activeIndex].action();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose, items, activeIndex]);
+
+  useEffect(() => {
+    const activeEl = listRef.current?.children?.[activeIndex];
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
 
   if (!open) return null;
 
@@ -93,7 +148,7 @@ export default function CommandPalette({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to page, order ID, customer, coupon, or theme..."
+            placeholder="Jump to page, order ID, product, coupon, or theme..."
             className="w-full bg-transparent outline-none text-sm"
             style={{ color: theme.text }}
           />
@@ -105,7 +160,7 @@ export default function CommandPalette({
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+        <div ref={listRef} className="max-h-80 overflow-y-auto p-2 space-y-1">
           {items.length === 0 ? (
             <div className="py-8 text-center text-xs" style={{ color: theme.textMuted }}>
               No matching commands found.
@@ -113,15 +168,20 @@ export default function CommandPalette({
           ) : (
             items.map((item, idx) => {
               const Icon = item.icon;
+              const isSelected = idx === activeIndex;
               return (
                 <button
                   key={`${item.kind}-${idx}`}
+                  onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
                     item.action();
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer hover:opacity-90"
-                  style={{ backgroundColor: theme.surfaceMuted }}
+                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: isSelected ? theme.accentSoft : theme.surfaceMuted,
+                    border: `1px solid ${isSelected ? theme.accent : 'transparent'}`,
+                  }}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
@@ -150,6 +210,14 @@ export default function CommandPalette({
               );
             })
           )}
+        </div>
+
+        <div
+          className="px-4 py-2 border-t flex items-center justify-between text-[10px]"
+          style={{ borderColor: theme.border, color: theme.textMuted, backgroundColor: theme.surfaceMuted }}
+        >
+          <span>Use ↑ ↓ to navigate · Enter to select</span>
+          <span>{items.length} results</span>
         </div>
       </div>
     </div>

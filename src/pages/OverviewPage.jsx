@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Clock,
   Truck,
@@ -28,6 +28,8 @@ export default function OverviewPage({
   storePresetId,
   regionCode,
   orders,
+  payments = [],
+  products = [],
   feed,
   onAddLiveFeedItem,
   onSelectOrder,
@@ -57,6 +59,7 @@ export default function OverviewPage({
   const pendingCount = orders.filter((o) => o.status === 'Pending').length;
   const transitCount = orders.filter((o) => o.status === 'In transit').length;
   const deliveredCount = orders.filter((o) => o.status === 'Delivered').length;
+  const refundsCount = payments.filter((p) => p.status === 'Refunded').length;
 
   const filteredFeed = feedTab === 'All' ? feed : feed.filter((f) => f.type === feedTab);
 
@@ -66,6 +69,60 @@ export default function OverviewPage({
     { label: 'Checkout', value: Math.round(1640 * tf.mult), pct: 34, color: '#A78BFA' },
     { label: 'Purchased', value: Math.round(942 * tf.mult), pct: 20, color: theme.accent },
   ];
+
+  const analytics = useMemo(() => {
+    const totalOrderSum = orders.reduce((sum, o) => sum + o.amount, 0);
+    const aov = orders.length ? Math.round(totalOrderSum / orders.length) : 0;
+
+    const cityCounts = orders.reduce((acc, o) => {
+      acc[o.city] = (acc[o.city] || 0) + 1;
+      return acc;
+    }, {});
+    const sortedCities = Object.entries(cityCounts).sort((a, b) => b[1] - a[1]);
+    const topCity = sortedCities[0]?.[0] || 'Mumbai';
+    const topCityShare = orders.length
+      ? `${Math.round(((sortedCities[0]?.[1] || 0) / orders.length) * 100)}% share`
+      : '0% share';
+
+    const customerOrderCounts = orders.reduce((acc, o) => {
+      acc[o.customer] = (acc[o.customer] || 0) + 1;
+      return acc;
+    }, {});
+    const uniqueCustomers = Object.keys(customerOrderCounts).length;
+    const repeatCustomers = Object.values(customerOrderCounts).filter((c) => c > 1).length;
+    const repeatRate = uniqueCustomers
+      ? `${((repeatCustomers / uniqueCustomers) * 100).toFixed(1)}%`
+      : '0%';
+
+    const refundRate = payments.length
+      ? `${((refundsCount / payments.length) * 100).toFixed(1)}%`
+      : '0%';
+
+    const methodMap = payments.reduce((acc, p) => {
+      acc[p.method] = (acc[p.method] || 0) + 1;
+      return acc;
+    }, {});
+    const methodBreakdown = Object.entries(methodMap)
+      .sort((a, b) => b[1] - a[1])
+      .map(([method, count]) => ({
+        method,
+        count,
+        pct: payments.length ? Math.round((count / payments.length) * 100) : 0,
+      }));
+
+    const topProducts = products.slice().sort((a, b) => b.sold - a.sold).slice(0, 4);
+
+    return {
+      aov,
+      topCity,
+      topCityShare,
+      repeatRate,
+      refundRate,
+      deliveredRate: orders.length ? `${Math.round((deliveredCount / orders.length) * 100)}%` : '0%',
+      methodBreakdown,
+      topProducts,
+    };
+  }, [orders, payments, products, refundsCount, deliveredCount]);
 
   const greetingHour = new Date().getHours();
   const greeting =
@@ -192,15 +249,20 @@ export default function OverviewPage({
             {REVENUE_SPARKLINE.map((val, idx) => {
               const dots = Math.max(2, Math.round((val / 100) * 7));
               const isRecent = idx >= REVENUE_SPARKLINE.length - 5;
+              const estAmount = Math.round((val / 100) * 52000 * tf.mult);
               return (
-                <div key={idx} className="flex flex-col-reverse gap-[3px] items-center flex-1 group">
+                <div
+                  key={idx}
+                  title={`Day ${idx + 1}: ${formatMoney(estAmount, regionCode)}`}
+                  className="flex flex-col-reverse gap-[3px] items-center flex-1 group cursor-pointer"
+                >
                   {Array.from({ length: dots }, (_, d) => (
                     <span
                       key={d}
                       className="w-1.5 h-1.5 rounded-full transition-transform group-hover:scale-125"
                       style={{
                         backgroundColor: isRecent ? theme.accent : theme.textMuted,
-                        opacity: isRecent ? 0.95 : 0.35 + (d / 10),
+                        opacity: isRecent ? 0.95 : 0.35 + d / 10,
                       }}
                     />
                   ))}
@@ -385,7 +447,7 @@ export default function OverviewPage({
                 </div>
                 <div className="p-2 rounded-xl border text-center" style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border }}>
                   <div className="text-[10px]" style={{ color: theme.textMuted }}>Refunds</div>
-                  <div className="font-mono text-xs font-bold">2</div>
+                  <div className="font-mono text-xs font-bold">{refundsCount}</div>
                 </div>
               </div>
 
@@ -405,13 +467,15 @@ export default function OverviewPage({
                         {item.detail} · {item.time}
                       </div>
                     </div>
-                    <span
-                      className="font-mono text-xs font-bold shrink-0"
-                      style={{ color: item.amount < 0 ? '#EF4444' : theme.accent }}
-                    >
-                      {item.amount < 0 ? '-' : '+'}
-                      {formatMoney(Math.abs(item.amount), regionCode)}
-                    </span>
+                    {item.amount !== 0 && (
+                      <span
+                        className="font-mono text-xs font-bold shrink-0"
+                        style={{ color: item.amount < 0 ? '#EF4444' : theme.accent }}
+                      >
+                        {item.amount < 0 ? '-' : '+'}
+                        {formatMoney(Math.abs(item.amount), regionCode)}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>
@@ -429,7 +493,7 @@ export default function OverviewPage({
           <div>
             <h2 className="font-display text-base font-bold">Sales calendar</h2>
             <p className="text-xs" style={{ color: theme.textMuted }}>
-              Hover any day · Today (Nov 2) is highlighted
+              Hover or click any day · Today (Nov 2) is highlighted
             </p>
           </div>
 
@@ -525,6 +589,15 @@ export default function OverviewPage({
                 <div className="font-mono text-base font-bold">{hoveredDay?.orders || 12}</div>
               </div>
             </div>
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.surface }}>
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${Math.min(100, Math.round(((hoveredDay?.revenue || 34200) / 60000) * 100))}%`,
+                  backgroundColor: theme.accent,
+                }}
+              />
+            </div>
             <div className="text-[11px]" style={{ color: theme.textMuted }}>
               Avg order value:{' '}
               <span className="font-mono font-semibold" style={{ color: theme.text }}>
@@ -540,7 +613,7 @@ export default function OverviewPage({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/55 backdrop-blur-xs" onClick={() => setAnalyticsOpen(false)} />
           <div
-            className="relative z-10 w-full max-w-2xl rounded-3xl border p-6 shadow-2xl space-y-5"
+            className="relative z-10 w-full max-w-2xl rounded-3xl border p-6 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto"
             style={{ backgroundColor: theme.surface, borderColor: theme.borderStrong, color: theme.text }}
           >
             <div className="flex items-center justify-between">
@@ -557,14 +630,15 @@ export default function OverviewPage({
               </button>
             </div>
 
+            {/* Live computed KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
-                { label: 'Average Order Value', value: formatMoney(4120, regionCode), delta: '+6.2%' },
-                { label: 'Repeat Customer Rate', value: '34.8%', delta: '+4.1%' },
-                { label: 'On-time Dispatch', value: '96.4%', delta: '+1.8%' },
-                { label: 'Cart Recovery Rate', value: '19.2%', delta: '+2.5%' },
-                { label: 'Top City', value: 'Mumbai', delta: '31% share' },
-                { label: 'Return Rate', value: '2.4%', delta: '-0.6%' },
+                { label: 'Average Order Value', value: formatMoney(analytics.aov, regionCode), delta: `Across ${orders.length} orders` },
+                { label: 'Repeat Customer Rate', value: analytics.repeatRate, delta: 'Live order graph' },
+                { label: 'Delivered Share', value: analytics.deliveredRate, delta: `${deliveredCount} completed` },
+                { label: 'Total Transactions', value: String(payments.length), delta: `${payments.filter((p) => p.status === 'Success').length} captured` },
+                { label: 'Top City', value: analytics.topCity, delta: analytics.topCityShare },
+                { label: 'Refund Rate', value: analytics.refundRate, delta: `${refundsCount} refunded` },
               ].map((stat) => (
                 <div
                   key={stat.label}
@@ -578,6 +652,42 @@ export default function OverviewPage({
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* Payment Method Mix + Top Products */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div
+                className="p-4 rounded-2xl border space-y-2.5"
+                style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border }}
+              >
+                <div className="text-xs font-bold">Payment Method Mix</div>
+                {analytics.methodBreakdown.map((m) => (
+                  <div key={m.method} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span style={{ color: theme.textSecondary }}>{m.method}</span>
+                      <span className="font-mono font-semibold">{m.pct}% ({m.count})</span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.surface }}>
+                      <div className="h-full rounded-full" style={{ width: `${m.pct}%`, backgroundColor: theme.accent }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                className="p-4 rounded-2xl border space-y-2.5"
+                style={{ backgroundColor: theme.surfaceMuted, borderColor: theme.border }}
+              >
+                <div className="text-xs font-bold">Top Selling Products ({preset.brandName})</div>
+                {analytics.topProducts.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between text-xs">
+                    <span className="truncate pr-2 font-medium">{p.name}</span>
+                    <span className="font-mono text-[11px] shrink-0" style={{ color: theme.accent }}>
+                      {p.sold} sold
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>

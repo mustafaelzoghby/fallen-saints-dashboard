@@ -9,6 +9,8 @@ import {
   RotateCcw,
   X,
   Receipt,
+  RefreshCw,
+  FileText,
 } from 'lucide-react';
 import { formatMoney } from '../theme/themes';
 
@@ -23,7 +25,10 @@ export default function PaymentsPage({
   theme,
   regionCode,
   payments,
+  orders = [],
   onRefundPayment,
+  onRetryPayment,
+  onSelectOrder,
   onShowToast,
 }) {
   const [tab, setTab] = useState('All');
@@ -82,6 +87,31 @@ export default function PaymentsPage({
     onShowToast('Exported payments-ledger.csv');
   };
 
+  const handleDownloadReceipt = (txn) => {
+    const content = [
+      '====================================',
+      '        PAYMENT RECEIPT',
+      '====================================',
+      `Transaction ID : ${txn.id}`,
+      `Order ID       : ${txn.orderId}`,
+      `Customer       : ${txn.customer}`,
+      `Payment Method : ${txn.method}`,
+      `Amount         : ${formatMoney(txn.amount, regionCode)}`,
+      `Date           : ${txn.date}`,
+      `Status         : ${txn.status}`,
+      `Note           : ${txn.note || '—'}`,
+      '====================================',
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${txn.id}-receipt.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onShowToast(`Downloaded receipt for ${txn.id}`);
+  };
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -120,7 +150,7 @@ export default function PaymentsPage({
       >
         <Info className="w-4 h-4 shrink-0" style={{ color: theme.accent }} />
         <span>
-          Sample ledger data. No external payment gateway (Razorpay, PayU, Cashfree) is connected — refunds issued here update this interactive prototype state.
+          Interactive ledger synced with orders & returns. Click any row to inspect, retry failed captures, issue refunds, or download receipts.
         </span>
       </div>
 
@@ -129,33 +159,41 @@ export default function PaymentsPage({
         {[
           {
             label: 'Collected',
+            tabTarget: 'Successful',
             value: formatMoney(stats.collectedTotal, regionCode),
             sub: `${stats.collectedCount} successful payments`,
             color: '#10B981',
           },
           {
             label: 'Failed',
+            tabTarget: 'Failed',
             value: String(stats.failedCount),
             sub: `${formatMoney(stats.failedTotal, regionCode)} not captured`,
             color: '#EF4444',
           },
           {
             label: 'Pending',
+            tabTarget: 'Pending',
             value: formatMoney(stats.pendingTotal, regionCode),
             sub: `${stats.pendingCount} awaiting COD / settlement`,
             color: '#F59E0B',
           },
           {
             label: 'Refunded',
+            tabTarget: 'Refunds',
             value: formatMoney(stats.refundedTotal, regionCode),
             sub: `${stats.refundedCount} refunds issued`,
             color: '#8B5CF6',
           },
         ].map((k) => (
-          <div
+          <button
             key={k.label}
-            className="rounded-2xl border p-4"
-            style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+            onClick={() => setTab(k.tabTarget)}
+            className="rounded-2xl border p-4 text-left transition-all cursor-pointer hover:-translate-y-0.5"
+            style={{
+              backgroundColor: theme.surface,
+              borderColor: tab === k.tabTarget ? k.color : theme.border,
+            }}
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium" style={{ color: theme.textMuted }}>
@@ -167,7 +205,7 @@ export default function PaymentsPage({
             <div className="text-[11px] mt-1" style={{ color: theme.textMuted }}>
               {k.sub}
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
@@ -344,7 +382,19 @@ export default function PaymentsPage({
               </div>
               <div className="flex justify-between">
                 <span style={{ color: theme.textMuted }}>Order ID</span>
-                <span className="font-mono font-semibold">{selectedTxn.orderId}</span>
+                <button
+                  onClick={() => {
+                    const ord = orders.find((o) => o.id === selectedTxn.orderId);
+                    if (ord && onSelectOrder) {
+                      setSelectedTxn(null);
+                      onSelectOrder(ord);
+                    }
+                  }}
+                  className="font-mono font-semibold hover:underline cursor-pointer"
+                  style={{ color: theme.accent }}
+                >
+                  {selectedTxn.orderId}
+                </button>
               </div>
               <div className="flex justify-between">
                 <span style={{ color: theme.textMuted }}>Method</span>
@@ -358,28 +408,57 @@ export default function PaymentsPage({
                 <span style={{ color: theme.textMuted }}>Status</span>
                 <span className="font-semibold">{selectedTxn.status}</span>
               </div>
+              {selectedTxn.note && (
+                <div className="pt-2 border-t text-[11px]" style={{ borderColor: theme.border, color: theme.textMuted }}>
+                  {selectedTxn.note}
+                </div>
+              )}
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
-                onClick={() => setSelectedTxn(null)}
-                className="px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
-                style={{ borderColor: theme.border, color: theme.textSecondary }}
+                onClick={() => handleDownloadReceipt(selectedTxn)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
+                style={{ borderColor: theme.border, color: theme.text }}
               >
-                Close
+                <FileText className="w-3.5 h-3.5" />
+                Receipt
               </button>
-              {selectedTxn.status === 'Success' && (
+
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => {
-                    onRefundPayment(selectedTxn.id);
-                    setSelectedTxn(null);
-                  }}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer text-white"
-                  style={{ backgroundColor: '#8B5CF6' }}
+                  onClick={() => setSelectedTxn(null)}
+                  className="px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer"
+                  style={{ borderColor: theme.border, color: theme.textSecondary }}
                 >
-                  Issue prototype refund
+                  Close
                 </button>
-              )}
+                {selectedTxn.status === 'Failed' && onRetryPayment && (
+                  <button
+                    onClick={() => {
+                      onRetryPayment(selectedTxn.id);
+                      setSelectedTxn(null);
+                    }}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer text-white"
+                    style={{ backgroundColor: '#10B981' }}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Retry capture
+                  </button>
+                )}
+                {selectedTxn.status === 'Success' && (
+                  <button
+                    onClick={() => {
+                      onRefundPayment(selectedTxn.id);
+                      setSelectedTxn(null);
+                    }}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer text-white"
+                    style={{ backgroundColor: '#8B5CF6' }}
+                  >
+                    Issue refund
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
