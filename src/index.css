@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.45);
+}
+
+/* Animations */
+@keyframes truck-drive {
+  0% {
+    transform: translateX(-60px);
+  }
+  100% {
+    transform: translateX(340px);
+  }
+}
+
+@keyframes road-scroll {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes truck-bounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.8px);
+  }
+}
+
+@keyframes exhaust-puff {
+  0% {
+    opacity: 0.75;
+    transform: translate(0, 0) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-18px, -8px) scale(1.7);
+  }
+}
+
+@keyframes spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ticket-tear-off {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  30% {
+    transform: translate(6px, -6px) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(42px, 34px) rotate(22deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes page-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.8;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti-pop {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 20px), var(--ty, -24px)) scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-truck-drive {
+  animation: truck-drive 6.5s linear infinite;
+}
+
+.animate-truck-drive-fast {
+  animation: truck-drive 2.4s linear infinite;
+}
+
+.animate-truck-bounce {
+  animation: truck-bounce 0.45s ease-in-out infinite;
+}
+
+.animate-road-scroll {
+  animation: road-scroll 0.8s linear infinite;
+}
+
+.animate-exhaust {
+  animation: exhaust-puff 0.9s ease-out infinite;
+}
+
+.animate-ticket-tear {
+  animation: ticket-tear-off 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-page-enter {
+  animation: page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.animate-confetti {
+  animation: confetti-pop 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
